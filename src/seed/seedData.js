@@ -90,22 +90,18 @@ async function seedInitialData() {
     console.log('[Seed] Created Financial Year: 2026');
   }
 
-  // 4. Dynamic Installment Master for Year 2026
-  // Year 2026 Example from Prompt:
-  // Installment 1: ₹1,000 (100000 paise)
-  // Installment 2: ₹1,000 (100000 paise)
-  // Installment 3: ₹1,000 (100000 paise)
+  // 4. Initial Installment Master for Year 2026
   const initialInstallments = [
-    { title: 'Installment 1', num: 1, amountPaise: 100000, due: '2026-03-31' },
-    { title: 'Installment 2', num: 2, amountPaise: 100000, due: '2026-06-30' },
-    { title: 'Installment 3', num: 3, amountPaise: 100000, due: '2026-09-30' }
+    { title: 'Installment 1', num: 1, amountPaise: 100000, due: '2026-03-31' }
   ];
 
-  const instDocs = [];
   for (const inst of initialInstallments) {
-    let doc = await InstallmentMaster.findOne({ financialYearId: fy2026._id, installmentNumber: inst.num });
-    if (!doc) {
-      doc = await InstallmentMaster.create({
+    const existing = await InstallmentMaster.findOne({
+      financialYearId: fy2026._id,
+      installmentNumber: inst.num
+    });
+    if (!existing) {
+      const doc = await InstallmentMaster.create({
         installmentId: `INST-2026-0${inst.num}`,
         financialYearId: fy2026._id,
         installmentTitle: inst.title,
@@ -118,7 +114,6 @@ async function seedInitialData() {
       });
       console.log(`[Seed] Created Installment: ${doc.installmentTitle} (₹1,000)`);
     }
-    instDocs.push(doc);
   }
 
   // 5. Penalty Masters
