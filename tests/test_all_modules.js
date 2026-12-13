@@ -1,8 +1,8 @@
 const axios = require('axios');
 const xlsx = require('xlsx');
-const mongoose = require('mongoose');
 const { startServer } = require('../server');
-const MemberInstallmentDue = require('../src/models/MemberInstallmentDue');
+const InstallmentMaster = require('../src/models/InstallmentMaster');
+const Member = require('../src/models/Member');
 
 const BASE_URL = 'http://localhost:5000/api';
 let authToken = '';
@@ -537,22 +537,20 @@ async function runTests() {
     console.log('\n[TEST 16] Testing Dashboard Aggregations...');
     const dashRes = await axios.get(`${BASE_URL}/dashboard/stats`, { headers });
     const stats = dashRes.data.data;
-    const currentYearDemand = await MemberInstallmentDue.aggregate([
-      { $match: { financialYearId: new mongoose.Types.ObjectId(currentFY._id) } },
-      {
-        $lookup: {
-          from: 'members',
-          localField: 'memberId',
-          foreignField: '_id',
-          as: 'member'
-        }
-      },
-      { $unwind: '$member' },
-      { $match: { 'member.status': 'ACTIVE' } },
-      { $group: { _id: null, totalDemandPaise: { $sum: '$originalAmountPaise' } } }
-    ]);
-    if (stats.installmentStats.totalDemandPaise !== (currentYearDemand[0]?.totalDemandPaise || 0)) {
-      throw new Error('Dashboard demand must match current financial-year installment dues for active members.');
+    const currentYearInstallments = await InstallmentMaster.find({
+      financialYearId: currentFY._id,
+      status: 'ACTIVE'
+    });
+    let expectedCurrentYearDemand = 0;
+    for (const installment of currentYearInstallments) {
+      const memberFilter = { status: 'ACTIVE' };
+      if (installment.applicabilityRule === 'VILLAGE_SPECIFIC' && installment.targetVillages.length > 0) {
+        memberFilter.villageId = { $in: installment.targetVillages };
+      }
+      expectedCurrentYearDemand += installment.amountPaise * await Member.countDocuments(memberFilter);
+    }
+    if (stats.installmentStats.totalDemandPaise !== expectedCurrentYearDemand) {
+      throw new Error('Dashboard demand must include current financial-year active installments for all eligible active members.');
     }
     console.log(`✓ Total Members: ${stats.memberStats.total}`);
     console.log(`✓ Installment Demand: ${stats.installmentStats.formattedDemand}`);

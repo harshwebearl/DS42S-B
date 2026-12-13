@@ -83,6 +83,30 @@ async function getDashboardStats(req, res, next) {
       paidCount: 0,
       pendingCount: 0
     };
+    if (currentFinancialYear) {
+      const activeInstallments = await InstallmentMaster.find({
+        financialYearId: currentFinancialYear._id,
+        status: 'ACTIVE'
+      }).select('amountPaise applicabilityRule targetVillages');
+      const activeMembersByVillage = await Member.aggregate([
+        { $match: { status: 'ACTIVE' } },
+        { $group: { _id: '$villageId', count: { $sum: 1 } } }
+      ]);
+      const memberCountsByVillage = new Map(
+        activeMembersByVillage.map(({ _id, count }) => [String(_id), count])
+      );
+
+      installmentStats.totalDemandPaise = activeInstallments.reduce((total, installment) => {
+        const eligibleMemberCount = installment.applicabilityRule === 'VILLAGE_SPECIFIC'
+          && installment.targetVillages.length > 0
+          ? installment.targetVillages.reduce(
+              (count, villageId) => count + (memberCountsByVillage.get(String(villageId)) || 0),
+              0
+            )
+          : activeMembers;
+        return total + installment.amountPaise * eligibleMemberCount;
+      }, 0);
+    }
 
     // 3. Payment Mode Statistics (from Master PaymentTransactions, NEVER double counted!)
     const paymentModeAgg = await PaymentTransaction.aggregate([
